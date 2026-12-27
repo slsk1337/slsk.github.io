@@ -18,8 +18,17 @@
   function phone(moving) {
     var sect = $('#works'), device = $('.phone'), feed = $('.feed'), slides = $$('.slide'), vids = $$('.slide video');
     var ticks = $$('.ticks button'), tap = $('.tap'), hint = $('.sound');
+    vids.forEach(function (v) { v.dataset.src = SLSK.cut(v.dataset.src); });
     var now = -1, near = false, lively = false, loud = false, st = null;
-    var STOPS = [.25, .45, .63, .8], CUTS = [.36, .54, .72];
+    var STOPS = [.25, .45, .63, .8], CUTS = [.36, .55, .72];
+    /* Pose of the phone: scale, turns in degrees, and the lean toward the pointer. */
+    var small = innerWidth <= 760, pose = SLSK.pose = { s: 1, rx: small ? 2 : 4, ry: small ? -10 : -20, rz: 0, lx: 0, ly: 0 };
+    function put() {
+      if (!near) return;
+      if (SLSK.phone3d) { SLSK.phone3d(pose); return; }
+      var y = ((pose.ry + pose.ly) % 360 + 540) % 360 - 180;
+      device.style.transform = 'perspective(1100px) rotateY(' + Math.max(-24, Math.min(24, y)) + 'deg) rotateX(' + (-pose.rx - pose.lx) + 'deg) rotateZ(' + -pose.rz + 'deg) scale(' + pose.s + ')';
+    }
 
     function show(i) {
       if (i === now) return;
@@ -34,7 +43,7 @@
         v.muted = !(loud && here);
         if (here && (!SLSK.calm && !SLSK.frugal || lively)) SLSK.play(v);
         else if (!v.paused) { v.pause(); if (n !== now) v.currentTime = 0; }
-        if (near && n === now + 1 && !SLSK.calm && !SLSK.frugal) { v.preload = 'auto'; SLSK.load(v); }
+        if (near && n === now + 1 && !SLSK.calm && !SLSK.frugal && !SLSK.lite) { v.preload = 'auto'; SLSK.load(v); }
       });
     }
     new IntersectionObserver(function (e) {
@@ -64,8 +73,8 @@
 
     /* The phone leans toward the pointer. */
     if (moving && matchMedia('(hover: hover)').matches) {
-      var rx = gsap.quickTo(device, 'rotationX', { duration: .7, ease: 'power3' }), ry = gsap.quickTo(device, 'rotationY', { duration: .7, ease: 'power3' });
-      sect.addEventListener('pointermove', function (e) { ry((e.clientX / innerWidth - .5) * 22); rx((.5 - e.clientY / innerHeight) * 14); });
+      var rx = gsap.quickTo(pose, 'lx', { duration: .7, ease: 'power3' }), ry = gsap.quickTo(pose, 'ly', { duration: .7, ease: 'power3' });
+      sect.addEventListener('pointermove', function (e) { ry((e.clientX / innerWidth - .5) * 26); rx((e.clientY / innerHeight - .5) * 16); });
     }
 
     /* Reels buttons */
@@ -101,7 +110,9 @@
 
     /* One scrubbed timeline, 100 units long, the same story on every screen size. */
     gsap.set('.w-title, .w-cap, .c-teach, .c-hang, .c-end', { autoAlpha: 0 });
-    gsap.set(device, { autoAlpha: 0, scale: .03, rotation: -210, transformPerspective: 1100 });
+    var rest = pose.ry, lean = small ? 8 : 16;
+    gsap.set(device, { autoAlpha: 0 }); pose.s = .03; pose.rz = 150; pose.ry = rest - 540; pose.rx = 26;
+    gsap.ticker.add(put);
     gsap.set('.ticks', { autoAlpha: 0 });
     var tl = gsap.timeline({
       defaults: { ease: 'power2.inOut' },
@@ -115,17 +126,24 @@
     tl.to('.c-start p', { autoAlpha: 0, duration: 2 }, 2)
       .to('.c-start', { scale: 0, rotation: 320, duration: 7, ease: 'power2.in' }, 2.5)
       .to(device, { autoAlpha: 1, duration: 1 }, 8.5)
-      .to(device, { scale: 1, rotation: 0, duration: 9, ease: 'power3.out' }, 8.5)
+      .to(pose, { s: 1, rz: 0, duration: 9, ease: 'power3.out' }, 8.5)
+      .to(pose, { ry: rest, rx: small ? 2 : 4, duration: 13, ease: 'power2.out' }, 8.5)
       .fromTo('.w-title', { x: -50 }, { autoAlpha: 1, x: 0, duration: 7 }, 13)
       .fromTo('.c-hang', { y: -260 }, { autoAlpha: 1, y: 0, duration: 8 }, 15)
       .to('.ticks', { autoAlpha: 1, duration: 4 }, 17)
       .to('.w-title', { autoAlpha: 0, x: -40, duration: 5 }, 30)
       .fromTo('.c-teach', { y: 90 }, { autoAlpha: 1, y: 0, duration: 7 }, 34)
       .fromTo('.w-cap', { y: 34 }, { autoAlpha: 1, y: 0, duration: 6 }, 35);
-    [34, 52, 70].forEach(function (at, i) { tl.to(feed, { yPercent: -100 * (i + 1), duration: 5, ease: 'power3.inOut' }, at); });
+    /* First and last change are a swipe. The middle one happens behind its back, during a full turn. */
+    tl.to(feed, { yPercent: -100, duration: 5, ease: 'power3.inOut' }, 34)
+      .to(pose, { ry: lean, duration: 7 }, 33)
+      .to(pose, { ry: 360 + rest, duration: 13, ease: 'power2.inOut' }, 48.5)
+      .set(feed, { yPercent: -200 }, 55)
+      .to(feed, { yPercent: -300, duration: 5, ease: 'power3.inOut' }, 70)
+      .to(pose, { ry: 360 + lean, duration: 7 }, 69);
     tl.to('.c-teach, .w-cap, .ticks', { autoAlpha: 0, y: 40, duration: 5 }, 85)
       .to('.c-hang', { autoAlpha: 0, y: -260, duration: 6 }, 84)
-      .to(device, { autoAlpha: .16, scale: .9, duration: 6 }, 86)
+      .to(device, { autoAlpha: .16, duration: 6 }, 86).to(pose, { s: .9, duration: 6 }, 86)
       .fromTo('.c-end', { y: -420 }, { autoAlpha: 1, y: 0, duration: 7, ease: 'back.out(1.2)' }, 89)
       .fromTo('.c-end p', { scale: 0 }, { scale: 1, duration: 3, ease: 'back.out(2)' }, 95)
       .to({}, { duration: 2 }, 98);

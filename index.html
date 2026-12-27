@@ -16,10 +16,11 @@
   <link rel="icon" sizes="32x32" href="favicon_io/favicon-32x32.png">
   <link rel="apple-touch-icon" href="favicon_io/apple-touch-icon.png">
   <link rel="manifest" href="favicon_io/site.webmanifest">
-  <link rel="preload" as="image" href="assets/poster/hero.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/loop/rengoku.webp" fetchpriority="high">
   <link rel="modulepreload" href="vendor/three.module.min.js">
   <link rel="modulepreload" href="vendor/three.core.min.js">
   <link rel="modulepreload" href="js/acts.js">
+  <link rel="modulepreload" href="js/open-phone.js">
   <link rel="prefetch" href="tutorials.html">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -46,11 +47,10 @@
   <main id="main" tabindex="-1">
     <section class="open" id="top">
       <div class="pin">
-        <div class="flat" aria-hidden="true"><img class="flat-bg" src="assets/poster/hero.webp" alt=""><img class="flat-ink" src="assets/img/logo.svg" alt=""><img class="flat-him" src="assets/img/goku-cut.webp" alt="" loading="lazy"></div>
-        <h1 class="sr-only">SLSK</h1>
+        <div class="flat" aria-hidden="true"><img src="assets/loop/rengoku.webp" alt=""></div>
+        <h1 class="say-it">Anime edits <span>made on a phone</span></h1>
         <div class="open-in">
-          <p class="lede">Anime edits, film grading and creative chaos, all made on a phone.</p>
-          <div class="row"><a class="btn btn--solid" href="#reel">Watch the edits</a><a class="btn" href="tutorials.html">Learn how</a></div>
+          <div class="row"><a class="btn btn--solid" href="#reel">Watch the edits</a><a class="btn" href="tutorials.html">Learn to edit</a></div>
         </div>
       </div>
     </section>
@@ -195,6 +195,7 @@
   <script src="js/site.js" defer></script>
   <script src="js/portal.js" defer></script>
   <script src="js/home.js" defer></script>
+  <script type="module" src="js/phone.js"></script>
   <script type="module" src="js/film.js" onerror="document.documentElement.classList.add('nofilm')"></script>
 </body>
 </html>

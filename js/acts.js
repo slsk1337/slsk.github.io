@@ -6,19 +6,38 @@ import * as T from '../vendor/three.module.min.js';
 
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t;
 export const ramp = (x, a, b) => clamp((x - a) / (b - a)), smooth = t => t * t * (3 - 2 * t);
+/* 1 in light mode. Every heavy shader reads it, so switching needs no recompiling. */
+export const uLite = { value: window.SLSK.lite ? 1 : 0 };
+addEventListener('slsk-lite', () => { uLite.value = 1; });
+/* Watches real frame times: first lowers the resolution, then turns light mode on, then lowers it further.
+   q: { ratio, low, floor, apply() } */
+export function governor(q) {
+  let n = 0, late = 0, sum = 0;
+  return dt => {
+    if (dt > .2) return; n++; sum += dt; if (dt > .0175) late++;
+    if (n < 90 && sum < 1.6) return;
+    const mean = sum / n, bad = late / n > .4; n = late = sum = 0;
+    if (!bad) return;
+    if (!window.SLSK.lite) {
+      if (mean > .034) { q.ratio = q.low; window.SLSK.goLite(); q.apply(); }
+      else if (q.ratio > q.low) { q.ratio = Math.max(q.low, q.ratio * .88); q.apply(); }
+      else if (mean > .0225) { window.SLSK.goLite(); q.apply(); }
+    } else if (mean > .0225 && q.ratio > q.floor) { q.ratio = Math.max(q.floor, q.ratio * .84); q.apply(); }
+  };
+}
 export const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 
 /* Finish shared by both pages: motion blur, zoom blur, a touch of sharpening, vignette, grain. */
 export const POST = /* glsl */`
-      precision highp float; uniform sampler2D tIn; uniform vec2 uBlur, uC; uniform vec2 uPx; uniform float uSplit, uZoomB, uTime, uFade; varying vec2 vUv;
+      precision highp float; uniform sampler2D tIn; uniform vec2 uBlur, uC; uniform vec2 uPx; uniform float uSplit, uZoomB, uTime, uFade, uLite; varying vec2 vUv;
       float h(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
       void main() {
         vec2 dir = uBlur + (vUv - uC) * uZoomB; float j = h(gl_FragCoord.xy * .013 + fract(uTime)); vec3 c = vec3(0.);
         vec2 sp = vec2(uSplit, 0.) + dir * .12;
         if (dot(dir, dir) < 1e-7) { c = texture2D(tIn, vUv).rgb; if (uSplit > 0.) { c.r = texture2D(tIn, vUv + sp).r; c.b = texture2D(tIn, vUv - sp).b; }
-          c += (c - (texture2D(tIn, vUv + uPx).rgb + texture2D(tIn, vUv - uPx).rgb + texture2D(tIn, vUv + uPx * vec2(1., -1.)).rgb + texture2D(tIn, vUv - uPx * vec2(1., -1.)).rgb) * .25) * .32; c = max(c, 0.); }
+          if (uLite < .5) c += (c - (texture2D(tIn, vUv + uPx).rgb + texture2D(tIn, vUv - uPx).rgb + texture2D(tIn, vUv + uPx * vec2(1., -1.)).rgb + texture2D(tIn, vUv - uPx * vec2(1., -1.)).rgb) * .25) * .32; c = max(c, 0.); }
         else { /* one fetch per step; weighting the ends by colour gives the lens fringe for free */
-          for (int i = 0; i < 12; i++) { float t = (float(i) + j) / 12.; c += texture2D(tIn, vUv + dir * (t - .5)).rgb * vec3(1.25 - .5 * t, 1., .75 + .5 * t); } c /= 12.; }
+          float N = uLite > .5 ? 6. : 12.; for (int i = 0; i < 12; i++) { if (float(i) >= N) break; float t = (float(i) + j) / N; c += texture2D(tIn, vUv + dir * (t - .5)).rgb * vec3(1.25 - .5 * t, 1., .75 + .5 * t); } c /= N; }
         vec2 q = vUv - .5; c *= 1. - dot(q, q) * .55;
         c += (h(gl_FragCoord.xy * .017 + fract(uTime * 1.7)) - .5) * .045;
         gl_FragColor = vec4(c * uFade, 1.);
@@ -100,9 +119,9 @@ export function acts() {
   const wipeUv = x => .5 + (x - .5) * Math.min(1, uA.value / V);
 
   /* ---------------- Portal ---------------- */
-  const uP = { tN, tEye, tCut, uA, uT, uR: { value: 0 }, uSw: { value: 0 }, uDive: { value: 0 }, uM: { value: new T.Vector2() }, uPos: { value: new T.Vector2() }, uPoint: { value: 0 }, uPupil: { value: PUPIL }, uFocus: { value: new T.Vector2(.5, .5) } };
+  const uP = { tN, tEye, tCut, uA, uT, uR: { value: 0 }, uSw: { value: 0 }, uDive: { value: 0 }, uM: { value: new T.Vector2() }, uPos: { value: new T.Vector2() }, uPoint: { value: 0 }, uPupil: { value: PUPIL }, uFocus: { value: new T.Vector2(.5, .5) }, uLite };
   const portal = quadOf(COMMON + /* glsl */`
-    uniform sampler2D tEye, tCut; uniform float uR, uSw, uDive, uPoint; uniform vec2 uM, uPos, uPupil, uFocus; varying vec2 vUv;
+    uniform sampler2D tEye, tCut; uniform float uR, uSw, uDive, uPoint, uLite; uniform vec2 uM, uPos, uPupil, uFocus; varying vec2 vUv;
     void main() {
       vec2 p = (vUv * 2. - 1.) * vec2(uA, 1.), c = p - uPos; float r = length(c), a = atan(c.y, c.x) / TAU;
       vec3 vio = vec3(.56, .22, 1.), hot = vec3(.93, .82, 1.), lime = vec3(.64, .95, .22), col = vec3(.027, .027, .047);
@@ -127,6 +146,7 @@ export function acts() {
       vec3 eye = texture2D(tEye, clamp(u, .002, .998)).rgb; eye *= mix(.82, 1., uDive);
       float w = 0.; vec3 wall = vec3(0.);
       for (int i = 0; i < 4; i++) {
+        if (uLite > .5 && i == 2) break;
         float z = float(i) / 4., rr = 1. - z * .3; vec2 cc = c + uM * z * R * .16; float t2 = length(cc) / (edge * rr), a2 = atan(cc.y, cc.x) / TAU;
         float s = fb(vec2(a2 * 5. + z * .4 + uT * (.05 + z * .04) + t2 * .5, t2 * .35 - uT * .16 + z)), g = smoothstep(.7, 1.04, t2) * smoothstep(.34, .86, s + t2 * .22 - .1);
         wall += mix(vio, lime, z * z * 1.4) * g * (.62 - z * .3); w = max(w, g * (1. - z * .5));
@@ -149,9 +169,9 @@ export function acts() {
   })();
 
   /* ---------------- Finale ---------------- */
-  const uF = { tN, tRed, tRain, uA, uT, uRev: { value: 0 }, uCut: { value: 0 }, uGo: { value: 0 }, uM: { value: new T.Vector2() }, uFR: { value: new T.Vector2(.52, .5) }, uFG: { value: new T.Vector2(.5, .5) } };
+  const uF = { tN, tRed, tRain, uA, uT, uRev: { value: 0 }, uCut: { value: 0 }, uGo: { value: 0 }, uM: { value: new T.Vector2() }, uFR: { value: new T.Vector2(.52, .5) }, uFG: { value: new T.Vector2(.5, .5) }, uLite };
   const finale = quadOf(COMMON + /* glsl */`
-    uniform sampler2D tRed, tRain; uniform float uRev, uCut, uGo; uniform vec2 uM, uFR, uFG; varying vec2 vUv;
+    uniform sampler2D tRed, tRain; uniform float uRev, uCut, uGo, uLite; uniform vec2 uM, uFR, uFG; varying vec2 vUv;
     float blob(vec2 u, vec2 c, vec2 s) { u = (u - c) / s; return exp(-dot(u, u)); }
     vec3 red(vec2 p) {
       vec2 u = cover(p / (1.06 + .05 * uRev), 16. / 9., uFR);
@@ -167,7 +187,7 @@ export function acts() {
     }
     vec3 rain(vec2 p) {
       vec2 u = cover(p / (1.16 - .1 * uGo), 16. / 9., uFG) - uM * .006; vec3 c = texture2D(tRain, clamp(u, .002, .998)).rgb;
-      for (int i = 0; i < 3; i++) { float k = float(i) + 1.; vec2 q = rot(-.32) * p * (1.1 + k * .75) + uM * k * .03; q.x *= 24.; float id = floor(q.x), h = fract(sin(id * 91.7 + k * 13.1) * 4375.85), y = fract(q.y * .32 + uT * (1.5 + h) + h * 7.); c += vec3(.75, .82, .95) * smoothstep(.9, 1., y) * smoothstep(.5, .1, abs(fract(q.x) - .5)) * step(.62, h) * (.13 / k); }
+      for (int i = 0; i < 3; i++) { if (uLite > .5 && i == 1) break; float k = float(i) + 1.; vec2 q = rot(-.32) * p * (1.1 + k * .75) + uM * k * .03; q.x *= 24.; float id = floor(q.x), h = fract(sin(id * 91.7 + k * 13.1) * 4375.85), y = fract(q.y * .32 + uT * (1.5 + h) + h * 7.); c += vec3(.75, .82, .95) * smoothstep(.9, 1., y) * smoothstep(.5, .1, abs(fract(q.x) - .5)) * step(.62, h) * (.13 / k); }
       return c;
     }
     void main() {

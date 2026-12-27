@@ -4,7 +4,13 @@
   var root = document.documentElement;
   var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var frugal = !!(navigator.connection && navigator.connection.saveData);
-  var SLSK = window.SLSK = { calm: calm, frugal: frugal };
+  /* Light mode: on from the start for devices with little memory or few cores, or after a page here proved too slow. */
+  var lite = (navigator.deviceMemory || 8) <= 2 || (navigator.hardwareConcurrency || 8) <= 2;
+  try { lite = lite || sessionStorage.slskLite === '1'; } catch (e) { /* private mode */ }
+  var SLSK = window.SLSK = { calm: calm, frugal: frugal, lite: lite };
+  SLSK.goLite = function () { if (SLSK.lite) return; SLSK.lite = true; try { sessionStorage.slskLite = '1'; } catch (e) { /* private mode */ } dispatchEvent(new Event('slsk-lite')); };
+  /* Small screens and light mode get the small copy of a video. */
+  SLSK.cut = function (src) { return SLSK.lite || Math.min(innerWidth, innerHeight) < 700 ? src.replace(/\.mp4$/, '-s.mp4') : src; };
 
   /* ---- Video: nothing downloads until it is nearly on screen ---- */
   SLSK.load = function (v) {

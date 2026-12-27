@@ -1,12 +1,12 @@
 /* The homepage film: one WebGL take driven by scroll.
-   1. Hero      Goku stands in front of the SLSK lettering, live-keyed out of the video.
-   2. Impact    A manga impact frame, then the picture breaks into shards.
-   3. Reel      The camera is inside a coil of film and whip-pans from edit to edit.
-   4. Funnel    It tips over and looks down the coil, which pours into the phone.
-   5. js/acts.js holds the second half: layers, portal, finale.
+   1. Opening   js/open-phone.js: a phone in a dark room. The camera dives into its screen.
+   2. Reel      The camera is inside a coil of film and whip-pans from edit to edit.
+   3. Funnel    It tips over and looks down the coil, which pours into the phone.
+   4. js/acts.js holds the second half: layers, portal, finale.
    Without WebGL, or with reduced motion, <html> gets .nofilm and CSS shows a still version. */
 import * as T from '../vendor/three.module.min.js';
-import { acts, clamp, mix, ramp, smooth, VERT, POST, star } from './acts.js';
+import { acts, clamp, mix, ramp, smooth, VERT, POST, star, uLite, governor } from './acts.js';
+import { opening } from './open-phone.js';
 
 const $ = s => document.querySelector(s), root = document.documentElement, canvas = $('#film');
 const whip = t => t < .5 ? 16 * t ** 5 : 1 - (-2 * t + 2) ** 5 / 2;
@@ -23,7 +23,7 @@ function still() {
 }
 let gl = null;
 if (!window.SLSK.calm) {
-  try { gl = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' }); } catch (_) { /* no WebGL */ }
+  try { gl = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true }); } catch (_) { /* no WebGL */ }
 }
 if (gl) film(gl); else still();
 
@@ -33,7 +33,8 @@ function film(gl) {
   gl.outputColorSpace = T.LinearSRGBColorSpace;
   gl.autoClear = false;
   const small = Math.min(innerWidth, innerHeight) < 700;
-  let W = 1, H = 1, A = 1, ratio = Math.min(devicePixelRatio || 1, small ? 1.5 : 1.75); const low = Math.max(.75, ratio * .7);
+  const cut = window.SLSK.cut, full = Math.min(devicePixelRatio || 1, small ? 1.5 : 1.75), low = Math.max(.75, full * .7);
+  let W = 1, H = 1, A = 1; const q = { ratio: window.SLSK.lite ? low : full, low, floor: small ? .8 : .5, apply: () => pixels() }, watch = governor(q);
   const INK = new T.Color(0x07070c);
 
   /* ---------- Video sources: a still first, the video once it has a frame ---------- */
@@ -58,165 +59,11 @@ function film(gl) {
     return o;
   }
 
-  /* ================= Hero ================= */
-  const uHero = {
-    tVid: { value: null }, tMatte: { value: null }, tInk: { value: null },
-    uA: { value: 1 }, uTall: { value: 0 }, uPen: { value: 0 }, uTime: { value: 0 }, uZoom: { value: 1 }, uMouse: { value: new T.Vector2() },
-    uManga: { value: 0 }, uFlash: { value: 0 }, uSpread: { value: 0 }, uHit: { value: new T.Vector2(0, .15) }, uBurst: { value: 0 }, uCrack: { value: 0 }
-  };
-  const heroFrag = /* glsl */`
-    precision highp float;
-    uniform sampler2D tVid, tMatte, tInk; uniform float uA, uTall, uPen, uTime, uZoom, uManga, uFlash, uSpread; uniform vec2 uMouse, uHit;
-    varying vec2 vUv; varying vec3 vN; varying float vSide;
-    float hash(float n) { return fract(sin(n * 91.345) * 47453.5453); }
-    /* Cover-fit. On tall screens the picture sits lower and its light runs up behind the letters. */
-    vec2 fit(vec2 uv) {
-      uv.y = mix(uv.y, uv.y / .77, uTall);
-      float a = mix(uA, uA / .77, uTall), v = 16. / 9.;
-      vec2 s = a > v ? vec2(1., v / a) : vec2(a / v, 1.);
-      vec2 f = vec2(.503, mix(.53, .5, uTall));
-      vec2 r = (uv - vec2(.5, .5)) * s / uZoom + vec2(f.x, .5);
-      return r;
-    }
-    vec3 picture(vec2 uv) {
-      vec2 q = fit(uv);
-      float near = texture2D(tMatte, clamp(q, 0., 1.)).g;
-      q += uMouse * mix(-.004, .011, near);
-      vec2 c = clamp(q, .002, .998);
-      vec3 col = texture2D(tVid, c).rgb;
-      float over = max(0., q.y - 1.);
-      col *= exp(-over * 5.);
-      vec4 m = texture2D(tMatte, c);
-      float lum = dot(col, vec3(.299, .587, .114));
-      float fig = max(m.r, m.g * (1. - smoothstep(.34, .62, lum))) * step(q.y, 1.);
-      /* Lettering, between the background and the figure */
-      vec2 lu = uv - .5; lu.x *= 1. - uSpread * .16; lu = lu / (1. + uSpread * .1) + .5 - uMouse * vec2(.013, .009);
-      vec3 L = texture2D(tInk, lu).rgb;
-      float ink = smoothstep(.35, .65, L.r) * smoothstep(0., .012, uPen - L.g);
-      float shadow = texture2D(tInk, lu + vec2(-.006, .012)).r * step(L.g, uPen);
-      float wet = ink * (1. - smoothstep(0., .1, uPen - L.g)) * step(uPen, 1.08);
-      vec3 bg = col * .82;
-      bg *= 1. - .45 * shadow * (1. - ink);
-      vec3 paint = vec3(.965, .97, 1.) + wet * vec3(-.55, -.25, .3);
-      vec3 outc = mix(mix(bg, paint, ink), col * 1.04, fig);
-      /* Impact frame: two tones, speed lines, letters stay lit */
-      if (uManga > .001) {
-        float inv = step(1.5, uManga);
-        vec2 p = (uv * 2. - 1.) * vec2(uA, 1.) - uHit; float r = length(p), an = atan(p.y, p.x);
-        float id = floor(an * 38.), n = hash(id + floor(uTime * 14.));
-        float line = step(.42, n) * smoothstep(.0, .05, r - .42 - n * .55) * step(abs(fract(an * 38.) - .5), .12 + r * .22 * n);
-        float body = step(.36 + .1 * hash(floor(uTime * 14.)), lum);
-        float t = mix(1. - line, body, max(fig, 0.));
-        t = mix(t, 1. - t, inv);
-        vec3 man = mix(vec3(.03, .02, .05), vec3(.98), t);
-        man = mix(man, vec3(.66, .33, .97), ink * (1. - fig));
-        outc = man;
-      }
-      return outc + uFlash;
-    }
-    void main() {
-      vec3 n = normalize(vN);
-      vec3 col = picture(vUv);
-      float face = abs(n.z);
-      if (vSide > .5) { col = mix(vec3(.55, .75, 1.), vec3(1.), pow(1. - face, 2.)) * (.55 + .6 * abs(n.x + n.y * .5)); }
-      else {
-        col *= mix(.38, 1., smoothstep(.0, 1., face));
-        col += pow(clamp(dot(n, normalize(vec3(.35, .5, .8))), 0., 1.), 40.) * .65 * smoothstep(1., .985, face);
-      }
-      gl_FragColor = vec4(col, 1.);
-    }`;
-  const heroPlane = new T.ShaderMaterial({ uniforms: uHero, fragmentShader: heroFrag, depthTest: false, depthWrite: false,
-    vertexShader: 'varying vec2 vUv; varying vec3 vN; varying float vSide; void main() { vUv = uv; vN = vec3(0., 0., 1.); vSide = 0.; gl_Position = vec4(position.xy, 0., 1.); }' });
-  const shardMat = new T.ShaderMaterial({ uniforms: uHero, fragmentShader: heroFrag, side: T.DoubleSide, vertexShader: /* glsl */`
-    attribute vec2 aC; attribute vec4 aR; attribute float aSide;
-    uniform float uA, uBurst, uCrack; uniform vec2 uHit;
-    varying vec2 vUv; varying vec3 vN; varying float vSide;
-    vec3 turn(vec3 v, vec3 k, float a) { return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1. - cos(a)); }
-    void main() {
-      vUv = ((aC + position.xy) / vec2(uA, 1.) + 1.) * .5; vSide = aSide;
-      vec2 out2 = aC - uHit; float d = length(out2);
-      float t = max(0., uBurst * 1.75 - d * .3 - aR.x * .16), e = t * t * (1.25 + aR.w);
-      vec3 k = normalize(aR.yzw * 2. - 1. + .001);
-      float a = e * (1.6 + aR.x * 4.) + uCrack * (aR.y - .5) * .09;
-      vec3 p = turn(position * (1. - .014 * uCrack) * (1. - .55 * smoothstep(1.2, 2.6, e)), k, a);
-      vN = turn(normal, k, a);
-      p.xy += aC + normalize(out2 + .0001) * e * (.35 + aR.y * .9) + uHit * 0.;
-      p.z += e * (.55 + aR.z * 2.1) + uCrack * (aR.z - .5) * .05;
-      p.y -= e * e * .07;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
-    }` });
-  const heroScene = new T.Scene(), quad = new T.Mesh(new T.PlaneGeometry(2, 2), heroPlane); quad.frustumCulled = false;
-  const heroCam = new T.PerspectiveCamera(40, 1, .05, 30); heroCam.position.z = 1 / Math.tan(20 * Math.PI / 180);
-  let shards = null;
-  heroScene.add(quad);
-  loader.load('assets/img/matte.png', t => { t.minFilter = T.LinearFilter; t.generateMipmaps = false; uHero.tMatte.value = t; });
-  const hero = source('assets/poster/hero.webp', innerWidth * ratio > 1500 ? 'assets/video/hero-xl.mp4' : 'assets/video/hero.mp4', uHero.tVid);
-
-  /* Voronoi cells, tighter around the point of impact, extruded into thin glass. */
-  function breakGlass() {
-    if (shards) { heroScene.remove(shards); shards.geometry.dispose(); }
-    let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    const hit = uHero.uHit.value, pts = [[hit.x, hit.y]];
-    for (let r = .13, k = 0; r < A + 1.4; r *= 1.38, k++) {
-      const n = 7 + k * 2;
-      for (let i = 0; i < n; i++) { const an = (i + rnd() * .75) / n * 6.283 + k, q = r * (1 + (rnd() - .5) * .3), x = hit.x + Math.cos(an) * q, y = hit.y + Math.sin(an) * q; if (Math.abs(x) < A * 1.08 && Math.abs(y) < 1.08) pts.push([x, y]); }
-    }
-    const pos = [], nor = [], cen = [], ran = [], sid = [], B = 1.02, Z = -.035;
-    pts.forEach((c, i) => {
-      let poly = [[-A * B, -B], [A * B, -B], [A * B, B], [-A * B, B]];
-      pts.forEach((o, j) => {
-        if (i === j || !poly.length) return;
-        const mx = (c[0] + o[0]) / 2, my = (c[1] + o[1]) / 2, nx = o[0] - c[0], ny = o[1] - c[1], side = p => (p[0] - mx) * nx + (p[1] - my) * ny, next = [];
-        for (let a = 0; a < poly.length; a++) {
-          const p = poly[a], q = poly[(a + 1) % poly.length], sp = side(p), sq = side(q);
-          if (sp <= 0) next.push(p);
-          if (sp * sq < 0) { const t = sp / (sp - sq); next.push([mix(p[0], q[0], t), mix(p[1], q[1], t)]); }
-        }
-        poly = next;
-      });
-      if (poly.length < 3) return;
-      const cx = poly.reduce((s, p) => s + p[0], 0) / poly.length, cy = poly.reduce((s, p) => s + p[1], 0) / poly.length, R = [rnd(), rnd(), rnd(), rnd()];
-      const put = (x, y, z, n, s) => { pos.push(x - cx, y - cy, z); nor.push(...n); cen.push(cx, cy); ran.push(...R); sid.push(s); };
-      for (let a = 0; a < poly.length; a++) {
-        const p = poly[a], q = poly[(a + 1) % poly.length], ex = q[0] - p[0], ey = q[1] - p[1], l = Math.hypot(ex, ey) || 1, n = [ey / l, -ex / l, 0];
-        put(cx, cy, 0, [0, 0, 1], 0); put(p[0], p[1], 0, [0, 0, 1], 0); put(q[0], q[1], 0, [0, 0, 1], 0);
-        put(p[0], p[1], 0, n, 1); put(p[0], p[1], Z, n, 1); put(q[0], q[1], 0, n, 1);
-        put(q[0], q[1], 0, n, 1); put(p[0], p[1], Z, n, 1); put(q[0], q[1], Z, n, 1);
-      }
-    });
-    const g = new T.BufferGeometry(), at = (n, a, s) => g.setAttribute(n, new T.Float32BufferAttribute(a, s));
-    at('position', pos, 3); at('normal', nor, 3); at('aC', cen, 2); at('aR', ran, 4); at('aSide', sid, 1);
-    shards = new T.Mesh(g, shardMat); shards.frustumCulled = false; heroScene.add(shards);
-  }
-
-  /* Lettering is laid out per screen shape: two letters each side of him, or a masthead on phones. */
-  const letters = new Image(), sheet = document.createElement('canvas'), ctx = sheet.getContext('2d');
-  letters.onload = layInk; letters.src = 'assets/img/letters.png';
-  function layInk() {
-    if (!letters.naturalWidth || !(M.o > 0 || H > 1)) return;
-    const w = sheet.width = A > 1 ? 1536 : 900, h = sheet.height = Math.round(w / A), tall = A < .8;
-    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h); ctx.globalCompositeOperation = 'lighten';
-    const spots = tall ? [[.17, .185], [.4, .175], [.61, .195], [.84, .185]] : [[.14, .43], [.315, .45], [.69, .47], [.865, .44]];
-    const lh = tall ? Math.min(h * .22, w * .46) : Math.min(h * .84, w * .47), lw = lh * .75;
-    spots.forEach((s, i) => ctx.drawImage(letters, i * 420, 0, 420, 560, s[0] * w - lw / 2, s[1] * h - lh / 2, lw, lh));
-    /* Pen time runs 0..1 inside each letter; spread the four across one signature. */
-    const im = ctx.getImageData(0, 0, w, h), d = im.data;
-    for (let i = 0; i < d.length; i += 4) {
-      if (!d[i] && !d[i + 1]) continue;
-      const x = (i / 4 % w) / w; let k = 0, best = 9; spots.forEach((s, n) => { const e = Math.abs(s[0] - x); if (e < best) { best = e; k = n; } });
-      d[i + 1] = (k + d[i + 1] / 255) / 4 * 250;
-    }
-    ctx.putImageData(im, 0, 0); ctx.globalCompositeOperation = 'source-over';
-    if (uHero.tInk.value) uHero.tInk.value.dispose();
-    const t = new T.CanvasTexture(sheet); t.minFilter = T.LinearFilter; t.generateMipmaps = false; uHero.tInk.value = t;
-  }
-
   /* ================= Reel ================= */
   const R = 5, PITCH = 3.25, HALF = 1.38, GAP = .13, N = CLIPS.length;
   const uReel = { uCell: { value: 0 }, uDim: { value: 0 }, uTime: { value: 0 }, uInk: { value: INK }, tEdge: { value: null } };
   CLIPS.forEach((_, i) => { uReel['t' + i] = { value: null }; });
-  const cut = small ? '-s' : '';
-  const clips = CLIPS.map((c, i) => source('assets/loop/' + c[0] + '.webp', 'assets/loop/' + c[0] + cut + '.mp4', uReel['t' + i]));
+  const clips = CLIPS.map((c, i) => source('assets/loop/' + c[0] + '.webp', cut('assets/loop/' + c[0] + '.mp4'), uReel['t' + i]));
 
   const cells = [], stops = [];
   (function () {
@@ -300,20 +147,23 @@ function film(gl) {
   })();
 
   /* ================= Finish: motion blur, channel split, grain ================= */
-  const rt = new T.WebGLRenderTarget(4, 4, { samples: 2, minFilter: T.LinearFilter, generateMipmaps: false });
+  const smoothing = window.SLSK.lite ? 0 : 2, rt = new T.WebGLRenderTarget(4, 4, { samples: smoothing, minFilter: T.LinearFilter, generateMipmaps: false });
   /* Only the coil, the glass and the layers have edges worth smoothing. Full-screen scenes use a plain target,
      and the dimmed coil behind the phone is drawn small and at half rate. */
   const plain = new T.WebGLRenderTarget(4, 4, { minFilter: T.LinearFilter, generateMipmaps: false, depthBuffer: false });
-  const back = new T.WebGLRenderTarget(4, 4, { samples: 2, minFilter: T.LinearFilter, generateMipmaps: false });
+  const back = new T.WebGLRenderTarget(4, 4, { samples: smoothing, minFilter: T.LinearFilter, generateMipmaps: false });
   let into = rt, odd = false;
-  const uPost = { tIn: { value: rt.texture }, uBlur: { value: new T.Vector2() }, uSplit: { value: 0 }, uZoomB: { value: 0 }, uTime: { value: 0 }, uC: { value: new T.Vector2(.5, .5) }, uFade: { value: 0 }, uPx: { value: new T.Vector2() } };
+  addEventListener('slsk-lite', () => [rt, back].forEach(t => { t.samples = 0; t.dispose(); }));
+  const uPost = { tIn: { value: rt.texture }, uBlur: { value: new T.Vector2() }, uSplit: { value: 0 }, uZoomB: { value: 0 }, uTime: { value: 0 }, uC: { value: new T.Vector2(.5, .5) }, uFade: { value: 0 }, uPx: { value: new T.Vector2() }, uLite };
   const post = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: uPost, depthTest: false, depthWrite: false,
     vertexShader: VERT, fragmentShader: POST })); post.frustumCulled = false;
   const postScene = new T.Scene(), flat = new T.Camera(); postScene.add(post);
 
   /* ================= Scroll to camera ================= */
+  const OP = opening({ clip: uReel.t0, ar: CLIPS[0][1], small }); clips[0].prime();
   const open = $('#top'), reel = $('#reel'), works = $('#works'), comp = $('.compare'), port = $('.portal'), comm = $('.community'), cont = $('.contact'), names = Array.from(document.querySelectorAll('.cap')), phone = $('.phone'), side = $('.open-in');
-  let M = {}, sy = scrollY, lastTh = 0, lastY = 0, t0 = performance.now(), born = 0, slow = 0, frames = 0, aim = [0, 0], cap = -2, warm = 0;
+  const REST = { d: 1, x: 1, zoom: 0, cap: true, text: 0 }, boot = performance.now();
+  let M = {}, sy = scrollY, lastTh = 0, lastY = 0, t0 = performance.now(), born = 0, aim = [0, 0], cap = -2, warm = 0;
   const mouse = new T.Vector2(), want = new T.Vector2(), P = new T.Vector3(), P2 = new T.Vector3(), Qh = new T.Quaternion(), Qd = new T.Quaternion(), mat = new T.Matrix4(), V = new T.Vector3(), UP = new T.Vector3(0, 1, 0), O = new T.Vector3();
   addEventListener('pointermove', e => { if (e.pointerType !== 'touch') want.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); }, { passive: true });
 
@@ -321,18 +171,17 @@ function film(gl) {
     const top = el => el.getBoundingClientRect().top + scrollY;
     M = { o: open.offsetHeight - H, r0: top(reel), r: reel.offsetHeight - H, w0: top(works), w: works.offsetHeight - H, c0: top(comp), c: comp.offsetHeight - H, p0: top(port), p: port.offsetHeight - H, k0: top(comm), k: comm.offsetHeight - H, g0: top(cont) };
   }
-  function pixels() { gl.setPixelRatio(ratio); gl.setSize(W, H, false); const w = Math.round(W * ratio), h = Math.round(H * ratio); rt.setSize(w, h); plain.setSize(w, h); back.setSize(w * .6 | 0, h * .6 | 0); }
+  function pixels() { const ratio = q.ratio; gl.setPixelRatio(ratio); gl.setSize(W, H, false); const w = Math.round(W * ratio), h = Math.round(H * ratio); rt.setSize(w, h); plain.setSize(w, h); back.setSize(w * .6 | 0, h * .6 | 0); }
   function size() {
     const w = root.clientWidth, h = $('.pin').offsetHeight || innerHeight;
     if (!w || !h) return; /* opened in a background tab: wait for a real size */
     if (w === W && h === H) { measure(); return; }
     W = w; H = h; A = W / H;
     pixels(); S.size(A);
-    heroCam.aspect = cam.aspect = A; heroCam.updateProjectionMatrix(); cam.updateProjectionMatrix();
-    uHero.uA.value = A; uHero.uTall.value = A < .8 ? 1 : 0; uHero.uHit.value.set(0, A < .8 ? .12 : .25);
+    cam.aspect = A; cam.updateProjectionMatrix(); OP.size(A);
     /* The chibi floats where the phone will come out. */
     works.style.setProperty('--px', (phone.offsetLeft + phone.offsetWidth / 2) + 'px');
-    layInk(); breakGlass(); measure();
+    measure();
   }
   /* How far back the camera stands so a frame fills the screen without spilling over. */
   function stand(ar) {
@@ -341,58 +190,57 @@ function film(gl) {
   }
   function pose(i) { const c = cells[stops[i]]; return { th: c.th, y: c.y, d: stand(c.ar), roll: c.roll, x: A < .8 ? 0 : c.ar > 1 ? .06 : .14, cell: stops[i] }; }
 
+  const px = new Uint8Array(4); let tested = false, rested = false;
+  function gauge() {
+    const one = () => { const s = OP.frame(.0, 0, 0, mouse, rt.width, rt.height); OP.pre(gl); gl.setRenderTarget(rt); gl.clear(); if (!s.cover) gl.render(reelScene, cam); OP.test(true); gl.render(OP.scene, OP.cam); OP.test(false); uPost.tIn.value = rt.texture; uPost.uBlur.value.set(.05, 0); gl.setRenderTarget(plain); gl.render(postScene, flat); gl.readRenderTargetPixels(plain, 0, 0, 1, 1, px); };
+    one(); const s = performance.now(); one(); one(); one(); const ms = (performance.now() - s) / 3;
+    if (ms > 42) { q.ratio = ms > 65 ? Math.max(q.floor, q.low * .72) : q.low; window.SLSK.goLite(); q.apply(); } else if (ms > 16) { q.ratio = Math.max(q.low, q.ratio * Math.sqrt(16 / ms)); q.apply(); }
+    window.SLSK.gauge = ms;
+  }
   function frame(now) {
     if (dead) return;
     requestAnimationFrame(frame);
-    const dt = Math.min(.05, (now - t0) / 1000); t0 = now;
+    const real = (now - t0) / 1000, dt = Math.min(.05, real); t0 = now;
     if (document.hidden || !(M.o > 0)) return;
     if (!dive) { sy += (scrollY - sy) * (1 - Math.exp(-dt * 10)); if (Math.abs(scrollY - sy) < .3) sy = scrollY; }
     const time = now / 1000; mouse.lerp(want, 1 - Math.exp(-dt * 5));
 
     /* --- where are we --- */
     const k = clamp(sy / M.o), r = clamp((sy - M.r0) / M.r), tip = smooth(ramp(sy, M.w0 - H * .95, M.w0 + H * .25)), w = clamp((sy - M.w0) / M.w);
-    const heroOn = k < 1;
-    const burst = ramp(k, .47, 1), covered = burst <= 0;
+    const heroOn = k < 1; let shot = null;
 
-    /* Build shaders and upload stills while the lettering is being written, so the first shatter does not hitch. */
-    if (born && warm < 6 && now - born > 300 + warm * 260) {
-      if (!warm) { gl.compile(reelScene, cam); shards.visible = true; gl.compile(heroScene, heroCam); }
-      else if (clips[warm - 1].still.image) gl.initTexture(clips[warm - 1].still);
-      if (warm === 5) { gl.setRenderTarget(rt); gl.render(reelScene, cam); if (shards) { shards.visible = true; gl.render(heroScene, heroCam); } }
+    /* Everything is compiled and uploaded behind the black first moment. */
+    if (!born && !heroOn) { born = now - 1500; root.classList.add('film'); } /* opened part-way down */
+    if (warm < 3 && (clips.every(c => c.loaded) || now - boot > 2500)) {
+      if (!warm) { gl.compile(reelScene, cam); gl.compile(OP.scene, OP.cam); }
+      else if (warm === 1) clips.forEach(c => { if (c.still.image) gl.initTexture(c.still); });
+      else { gl.setRenderTarget(rt); gl.render(reelScene, cam); gl.render(OP.scene, OP.cam); }
       warm++;
     }
-    if (!born && !heroOn) { born = now - 1500; root.classList.add('film'); uPost.uFade.value = 1; } /* opened part-way down */
-    if (heroOn) {
-      hero.play(true);
-      if (!born && uHero.tVid.value && uHero.tMatte.value && uHero.tInk.value) { born = now; root.classList.add('film'); }
-      const age = born ? (now - born) / 1000 : 0;
-      uPost.uFade.value = clamp(age / .35);
-      const u = uHero; u.uTime.value = time; u.uMouse.value.copy(mouse);
-      u.uPen.value = age < .25 ? 0 : clamp((age - .25) / 1.5) * 1.2;
-      const land = Math.exp(-Math.max(0, age - 1.55) * 5) * (age > 1.55 ? 1 : 0);
-      u.uFlash.value = land * .55;
-      u.uZoom.value = 1.02 + .06 * Math.exp(-age * 1.6) + smooth(ramp(k, 0, .4)) * .3 + land * .025 + (k > .36 ? .08 : 0);
-      u.uSpread.value = ramp(k, 0, .4);
-      u.uManga.value = k > .36 && k < .425 ? 1 : k >= .425 && k < .48 ? 2 : 0;
-      if (k >= .48 && k < .52) u.uFlash.value = .35 * (1 - (k - .48) / .04);
-      u.uCrack.value = ramp(k, .425, .47) + burst; u.uBurst.value = burst;
-      quad.visible = k < .425; if (shards) shards.visible = !quad.visible;
-    } else hero.play(false);
+    /* Time a few real frames while the screen is still black, so a slow device never starts at full quality. */
+    if (warm === 3 && !tested && !born) { tested = true; gauge(); }
+    if (!born && warm === 3 && (clips[0].live || window.SLSK.frugal || now - boot > 2800)) { born = now; root.classList.add('film'); }
+    uPost.uFade.value = born ? 1 : 0;
+    if (heroOn) shot = OP.frame(k, born ? Math.min(real, .12) : 0, time, mouse, rt.width, rt.height);
+    /* The rest of the page loads once the opening has played. */
+    if (born && !rested && (k > .5 || !heroOn || now - born > 4300)) { rested = now; dispatchEvent(new Event('slsk-ready')); }
+    const covered = !!shot && shot.cover, S0 = shot || REST;
 
     /* --- reel camera --- */
     const seg = Math.min(r * N, N - .0001), i = Math.floor(seg), f = seg - i, a = pose(i), b = pose(Math.min(N - 1, i + 1)), e = i < N - 1 ? whip(ramp(f, .52, 1)) : 0;
-    const arc = Math.sin(e * Math.PI), enter = 1 - smooth(clamp(burst * 1.15)), hold = clamp(f / .55) - .5;
-    const th = mix(a.th, b.th, e) - enter * 1.5 + (1 - e) * hold * .05 + mouse.x * .035, cy = mix(a.y, b.y, e) + enter * 2.4 + mouse.y * .05;
-    const dist = mix(a.d, b.d, e) + arc * 1.1 + enter * 3 - hold * .18, xs = mix(a.x, b.x, e);
+    const arc = Math.sin(e * Math.PI), hold = clamp(f / .55) - .5;
+    const th = mix(a.th, b.th, e) + ((1 - e) * hold * .05 + mouse.x * .035) * S0.x, cy = mix(a.y, b.y, e) + mouse.y * .05 * S0.x;
+    let dist = mix(a.d, b.d, e) + arc * 1.1 - hold * .18; const xs = mix(a.x, b.x, e) * S0.x, tan = Math.tan(cam.fov * Math.PI / 360);
+    if (shot) dist = mix(Math.min(1 / tan, CLIPS[0][1] / (tan * A)) * .97, dist, S0.d); /* start with the frame filling the window */
     V.set(Math.cos(th), 0, Math.sin(th)); P.copy(V).multiplyScalar(R - dist); P.y = cy;
-    mat.lookAt(O, V, UP); Qh.setFromRotationMatrix(mat); cam.quaternion.copy(Qh); cam.rotateZ(-mix(a.roll, b.roll, e) + arc * .1 + enter * .5); Qh.copy(cam.quaternion);
+    mat.lookAt(O, V, UP); Qh.setFromRotationMatrix(mat); cam.quaternion.copy(Qh); cam.rotateZ(-mix(a.roll, b.roll, e) + arc * .1); Qh.copy(cam.quaternion);
     const spin = tip * (w * 5 + time * .1);
     if (tip > 0) {
       mat.lookAt(O, P2.set(mouse.x * .06, -1, mouse.y * .06), V); Qd.setFromRotationMatrix(mat); cam.quaternion.copy(Qh).slerp(Qd, tip);
       P2.set(0, cy - 1.5 - w * 6.5, 0); P.lerp(P2, tip);
     } else cam.quaternion.copy(Qh);
     cam.position.copy(P); coil.rotation.y = spin;
-    if (tip > 0 && (w < .25 || w >= 1)) { const q = phone.getBoundingClientRect(); aim = [q.left + q.width / 2 - W / 2, clamp(q.top + q.height / 2, 0, H) - H / 2]; if (w <= 0) aim[1] = 0; }
+    if (tip > 0 && (w < .25 || w >= 1)) { const b = phone.getBoundingClientRect(); aim = [b.left + b.width / 2 - W / 2, clamp(b.top + b.height / 2, 0, H) - H / 2]; if (w <= 0) aim[1] = 0; }
     const grow = ramp(sy, M.c0 - H, M.c0), past = grow >= 1;
     if (tip > 0) aim[0] *= 1 - smooth(ramp(sy, M.c0 - H * 1.8, M.c0 - H));
     const ox = mix(xs * W, aim[0], tip), oy = mix(A < .8 ? -H * .07 : 0, aim[1], tip);
@@ -404,30 +252,30 @@ function film(gl) {
     const pan = clamp((th - lastTh) * step / hf * .9, -.2, .2) * (1 - tip) * (covered ? 0 : 1); lastTh = th;
     const fall = clamp((cam.position.y - lastY) * step * .5, -.12, .12) * tip; lastY = cam.position.y;
     uPost.uBlur.value.set(-pan, 0);
-    uPost.uZoomB.value = Math.abs(fall) + (k > .47 && k < 1 ? .1 * (1 - burst) : 0);
-    uPost.uC.value.set(.5 + ox / W, .5 - oy / H);
-    uPost.uSplit.value = (uHero.uManga.value && heroOn ? .004 : 0) + Math.abs(pan) * .05; uPost.uTime.value = time % 10;
+    uPost.uZoomB.value = Math.abs(fall) + S0.zoom;
+    if (heroOn) uPost.uC.value.set(.5, .5); else uPost.uC.value.set(.5 + ox / W, .5 - oy / H);
+    uPost.uSplit.value = Math.abs(pan) * .05; uPost.uTime.value = time % 10;
 
     const act = tip > .5 ? -1 : e > .5 ? Math.min(N - 1, i + 1) : i;
-    clips.forEach((c, n) => c.play(!covered && !past && (tip > .5 ? w < .04 && n < 2 : n === act || (f > .5 && f < .97 && n === i + 1) || (e > .02 && n === i))));
-    if (f > .12 && r > 0 && clips[i + 1]) clips[i + 1].prime();
-    const showCap = burst < .82 || tip > .12 ? -1 : e > .12 && e < .85 ? -1 : act;
+    clips.forEach((c, n) => c.play(!!born && (covered ? n === 0 : !past && (tip > .5 ? w < .04 && n < 2 && !window.SLSK.lite : n === act || (f > .5 && f < .97 && n === i + 1 && !window.SLSK.lite) || (e > .02 && n === i && !window.SLSK.lite)))));
+    if ((heroOn ? rested && now - rested > 500 : f > .12) && born && clips[i + 1]) clips[i + 1].prime();
+    const showCap = !S0.cap || tip > .12 ? -1 : e > .12 && e < .85 ? -1 : act;
     if (showCap !== cap) { cap = showCap; names.forEach((el, n) => { el.classList.toggle('on', n === cap); el.inert = n !== cap; }); }
-    show(side, 1 - ramp(k, .04, .2));
+    show(side, S0.text);
 
     /* --- draw --- */
     const quiet = tip > .99 && w > .12 && grow <= 0;
     if (quiet && (odd = !odd)) { second(now, dt, time, grow); return; } /* the canvas keeps its last picture */
-    into = quiet ? back : (heroOn && k < .425) || sy > M.p0 - H * .9 ? plain : rt;
+    into = quiet ? back : sy > M.p0 - H * .9 ? plain : rt;
     uPost.tIn.value = into.texture; uPost.uPx.value.set(.75 / into.width, .75 / into.height);
-    gl.setRenderTarget(into); gl.setClearColor(INK, 1); gl.clear();
+    if (covered) OP.pre(gl);
+    gl.setRenderTarget(into); gl.setClearColor(covered ? 0 : INK, 1); gl.clear();
     if (!covered && !past) gl.render(reelScene, cam);
     second(now, dt, time, grow);
-    if (heroOn) { gl.clearDepth(); gl.render(heroScene, heroCam); }
+    if (covered) gl.render(OP.scene, OP.cam);
     gl.setRenderTarget(null); gl.render(postScene, flat);
+    if (born && now - born > 4200) watch(real);
 
-    /* Slow device: lower the resolution rather than drop frames. */
-    if (born && now - born > 2500 && ratio > low) { frames++; if (dt > .0175) slow++; if (frames > 90) { if (slow > 36) { ratio = Math.max(low, ratio * .88); pixels(); } frames = slow = 0; } }
   }
 
   /* ================= Second half ================= */
@@ -438,7 +286,7 @@ function film(gl) {
   function on(el, v) { if (el._on !== v) { el._on = v; el.classList.toggle('on', v); } }
   function load2() {
     if (two) return;
-    const src = (n, u) => source('assets/poster/' + n + '.webp', 'assets/video/' + n + '.mp4', u);
+    const src = (n, u) => source('assets/poster/' + n + '.webp', cut('assets/video/' + n + '.mp4'), u);
     two = { raw: src('before', S.tRaw), cut: src('after', S.tCut), eye: src('eyes', S.tEye), red: src('cbb', S.tRed), rain: src('contact', S.tRain) };
   }
   /* Draw each new scene once at 8 x 8 while nothing is moving, so its first real frame is already compiled. */
@@ -448,10 +296,10 @@ function film(gl) {
     coldAt = now + 350; gl.setRenderTarget(tiny); cold.shift()(); gl.setRenderTarget(into);
   }
   function second(now, dt, time, grow) {
-    if (born && !two && (now - born > 2600 || sy > M.r0 + M.r * .5)) load2();
+    if (born && !two && ((rested && now - rested > 1800) || sy > M.r0 + M.r * .5)) load2();
     if (!two) return;
     warmUp(now); S.uT.value = time;
-    if (sy > M.w0 + M.w * .9) { two.raw.prime(); two.cut.prime(); }
+    if (sy > M.w0 + M.w * .76) two.raw.prime(); if (sy > M.w0 + M.w * .88) two.cut.prime();
     if (sy > M.c0 + M.c * .8) two.eye.prime(); if (sy > M.p0 + M.p * .3) two.red.prime(); if (sy > M.k0 + M.k * .3) two.rain.prime();
     const c = (sy - M.c0) / M.c, sw = ramp(sy, M.p0 - H * .9, M.p0 + H * .55), out = ramp(sy, M.k0 - H * 1.02, M.k0 - H * .12), m = (sy - M.k0) / M.k, fin = sy > M.k0 - H * .1;
     const atLayers = grow > 0 && sw <= 0, atPortal = sw > 0 && !fin;
@@ -501,7 +349,6 @@ function film(gl) {
     /* --- finale --- */
     if (fin) {
       const f = S.uF; f.uRev.value = ramp(m, -.05, .42); f.uCut.value = slash; f.uGo.value = ramp(sy, M.k0 + M.k, M.g0); f.uM.value.copy(mouse);
-      if (slash > .13 && slash < .26) uPost.uSplit.value = .005;
       gl.render(S.finale, S.flat);
     }
     const j = fin ? ramp(m, .26, .36) * (1 - ramp(m, .6, .66)) : 0; show(join, j); on(join, fin && m > .28 && m < .64);
@@ -513,7 +360,5 @@ function film(gl) {
   size();
   new ResizeObserver(size).observe(document.body); addEventListener('resize', size);
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); still(); });
-  /* Let the first two loops arrive while the visitor is still on the hero. */
-  setTimeout(() => clips.slice(0, 2).forEach(c => { if (!c.v.src && !window.SLSK.frugal) { c.v.preload = 'auto'; c.v.src = 'assets/loop/' + CLIPS[clips.indexOf(c)][0] + cut + '.mp4'; } }), 2500);
   requestAnimationFrame(frame);
 }
