@@ -48,13 +48,12 @@ section { position: relative; }
 .cap::before { content: ''; position: absolute; inset: -90px -140px -160px calc(var(--gutter) * -1 - 60px); z-index: -1; background: radial-gradient(closest-side, rgba(7, 7, 12, .72), transparent); opacity: 0; transition: opacity .4s; }
 .cap.on::before { opacity: 1; } .nofilm .cap::before { display: none; }
 .cap > div { display: grid; justify-items: start; }
-.cap h2 { font: 400 clamp(2.5rem, 7.4vw, 8rem)/1 var(--display); max-width: 7.2em; text-wrap: balance; text-shadow: 0 2px 40px rgba(7, 7, 12, .55); }
-.cap p { margin: 10px 0 20px; font-size: clamp(1.05rem, 1.5vw, 1.4rem); font-weight: 600; text-shadow: 0 1px 14px #07070c; }
+.cap h2 { font: 400 clamp(2.5rem, 7.4vw, 8rem)/1 var(--display); max-width: 7.2em; text-wrap: balance; text-shadow: 0 2px 40px rgba(7, 7, 12, .55); margin-bottom: 22px; }
 .cap .btn { background: rgba(7, 7, 12, .5); } .cap .btn:hover { background: var(--bone); }
 .cap > div > * { clip-path: inset(-10% 100% -10% 0); transform: translateX(-28px); transition: clip-path .3s ease-in, transform .3s ease-in; }
 .cap.on { visibility: visible; pointer-events: auto; transition: none; }
 .cap.on > div > * { clip-path: inset(-10% -5% -20% -5%); transform: none; transition: clip-path .55s var(--ease), transform .55s var(--ease); }
-.cap.on p { transition-delay: .07s; } .cap.on .btn { transition: clip-path .55s var(--ease) .13s, transform .55s var(--ease) .13s, background .2s, color .2s; }
+.cap.on .btn { transition: clip-path .55s var(--ease) .13s, transform .55s var(--ease) .13s, background .2s, color .2s; }
 
 /* Still version: same layering, no 3D. */
 @media (max-aspect-ratio: 4/5) { .flat-bg, .flat-him { top: 23% !important; } .flat-bg { position: absolute; left: 0; height: 77% !important; -webkit-mask: linear-gradient(transparent, #000 22%); mask: linear-gradient(transparent, #000 22%); } .flat-him { height: 77% !important; } .flat-ink { top: 18% !important; left: 50% !important; width: 88vw !important; } }
@@ -131,7 +130,6 @@ section { position: relative; }
 .ticks button.on::before { background: #fff; }
 
 .w-title { position: absolute; left: var(--gutter); top: 50%; translate: 0 -50%; }
-.w-title p { font-size: clamp(1.1rem, 1.8vw, 1.7rem); font-weight: 500; }
 .w-title h2 { font-size: clamp(3.6rem, 12vw, 13rem); line-height: 1; }
 .w-cap { position: absolute; left: var(--gutter); bottom: 7%; }
 .w-cap .h-xl { font-size: clamp(2rem, 3.9vw, 4.2rem); }
@@ -156,7 +154,6 @@ section { position: relative; }
 
 .compare { padding-top: clamp(80px, 11vw, 170px); }
 .compare header { padding-inline: var(--gutter); display: flex; align-items: flex-end; justify-content: space-between; gap: 24px 48px; margin-bottom: clamp(26px, 3.4vw, 52px); }
-.compare header .lede { padding-bottom: .5em; }
 .wipe { --pos: 50%; position: relative; aspect-ratio: 16 / 9; max-height: calc(100svh - 68px - var(--dock)); width: 100%; overflow: hidden; background: #000; cursor: ew-resize; touch-action: pan-y; user-select: none; }
 .wipe video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .wipe .v-after { clip-path: inset(0 0 0 var(--pos)); }
@@ -176,8 +173,6 @@ section { position: relative; }
 .portal h2 { position: absolute; inset: 0; pointer-events: none; } .portal-ring { pointer-events: none; }
 .portal h2 span { position: absolute; top: 50%; translate: 0 -50%; font-size: clamp(3rem, calc((47vw - 28svh) / 3.75), 12rem); }
 .portal h2 .a { right: calc(50% + 28svh); } .portal h2 .b { left: calc(50% + 28svh); }
-.portal .lede { position: absolute; left: 50%; bottom: calc(var(--dock) + 5.5vh); translate: -50% 0; width: max-content; max-width: calc(100% - 36px); text-align: center; pointer-events: none; }
-.portal .lede b { display: block; margin-top: 6px; color: var(--lime); font-weight: 600; }
 
 /* Community */
 .community { min-height: 100svh; display: flex; align-items: flex-end; overflow: hidden; }
@@ -185,7 +180,7 @@ section { position: relative; }
 .community .cover video { object-position: 66% 40%; }
 .community .in { position: relative; width: 100%; padding: 20vh var(--gutter) calc(var(--dock) + 7vh); display: flex; align-items: flex-end; justify-content: space-between; gap: 28px 48px; }
 .community .side { flex: none; padding-bottom: 1vw; }
-.community .lede { max-width: 26ch; color: var(--bone); }
+.community .row { margin-top: 0; }
 
 /* Contact */
 .contact { min-height: 100svh; overflow: hidden; display: grid; align-items: center; }
@@ -226,13 +221,12 @@ section { position: relative; }
   .works { height: 460vh; } .open { height: 260vh; } .reel { height: 560vh; }
   .open-in { display: block; } .open-in .row { margin-top: 18px; } .open-in .btn { flex: 1; padding-inline: 14px; }
   .c-start { left: 50%; }
-  .cap { right: var(--gutter); } .cap h2 { font-size: 11.5vw; } .cap p { margin: 6px 0 14px; }
+  .cap { right: var(--gutter); } .cap h2 { font-size: 11.5vw; } .cap h2 { margin-bottom: 16px; }
   .stage { top: 60px; }
   .phone { right: auto; left: 50%; top: auto; bottom: 3%; translate: -50% 0; height: min(72%, 146vw); border-radius: 38px; padding: 7px; }
   .screen { border-radius: 31px; }
   .ticks { display: none; }
   .w-title { left: var(--gutter); top: 1%; translate: 0; }
-  .w-title p { font-size: 1rem; line-height: 1.2; }
   .w-title h2 { font-size: min(11svh, 20vw); line-height: 1.05; }
   .w-cap { left: var(--gutter); top: 4%; bottom: auto; }
   .w-cap .h-xl { font-size: min(5.6svh, 9.4vw); line-height: 1.1; }
@@ -240,12 +234,11 @@ section { position: relative; }
   .c-teach { left: 0; bottom: 1%; } .c-teach img { height: 25svh; }
   .c-hang { right: 6px; top: -60px; } .c-hang img { height: 25svh; }
   .c-start img { height: 34svh; } .c-end { top: -60px; } .c-end img { height: 52svh; }
-  .compare header { display: block; } .compare header .lede { margin-top: 14px; padding: 0; }
-  .wipe { aspect-ratio: 4 / 5; } .cine .compare header .lede { margin-top: 10px; }
+  .compare header { display: block; }
+  .wipe { aspect-ratio: 4 / 5; }
   .cine .compare { height: 600vh; } .cine .portal { height: 250vh; } .cine .community { height: 380vh; }
   .knob { width: 54px; height: 54px; }
   .portal-ring { top: 48%; }
-  .portal .lede { bottom: calc(var(--dock) + 2.5vh); font-size: .98rem; width: 100%; }
   .portal { min-height: 640px; }
   .community .in { display: block; } .community .side { margin-top: 18px; }
   .two { grid-template-columns: 1fr; gap: 0; }

@@ -1,7 +1,7 @@
 /* Coverflow of recent edits. A video only downloads when someone presses play. */
 document.addEventListener('DOMContentLoaded', function () {
   'use strict';
-  var flow = document.getElementById('flow'), name = document.getElementById('flow-name'), kind = document.getElementById('flow-kind');
+  var flow = document.getElementById('flow'), name = document.getElementById('flow-name');
   var list = EDITS.list, at = 0;
   var cards = list.map(function (e, i) {
     var c = document.createElement('button'), v = document.createElement('video'), s = document.createElement('span');
@@ -27,7 +27,7 @@ document.addEventListener('DOMContentLoaded', function () {
       c.el.classList.toggle('mid', !a);
       if (a && !c.v.paused) c.v.pause();
     });
-    name.textContent = list[at].name; kind.textContent = list[at].kind;
+    name.textContent = list[at].name;
   }
   document.getElementById('prev').onclick = function () { go(at - 1); };
   document.getElementById('next').onclick = function () { go(at + 1); };

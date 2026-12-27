@@ -16,7 +16,7 @@ document.addEventListener('DOMContentLoaded', function () {
     items.forEach(function (e, i) {
       var b = document.createElement('button'), img = new Image(), t = document.createElement('span'), n = document.createElement('b'), k = document.createElement('span');
       b.type = 'button'; img.src = 'assets/poster/' + e.id + '.webp'; img.alt = ''; img.loading = 'lazy';
-      n.textContent = e.name; k.textContent = e.kind; t.append(n, k); b.append(img, t);
+      n.textContent = e.name; t.append(n); b.append(img, t);
       b.onclick = function () { load(i, true); if (innerWidth <= 960) stage.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
       listEl.append(b);
     });
@@ -28,7 +28,7 @@ document.addEventListener('DOMContentLoaded', function () {
     v.pause(); v.classList.toggle('turn', !!e.turn);
     v.poster = art; v.src = EDITS.base + e.file; note.textContent = '';
     haze.style.backgroundImage = strip.style.backgroundImage = 'url(' + art + ')';
-    $('name').textContent = e.name; $('kind').textContent = e.kind;
+    $('name').textContent = e.name;
     [].forEach.call(listEl.children, function (b, n) { if (n === at) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
     draw(); state();
     if (go) play();

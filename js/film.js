@@ -19,7 +19,6 @@ function still() {
   dead = true; root.classList.remove('film', 'cine'); root.classList.add('nofilm'); if (canvas) canvas.remove();
   document.querySelectorAll('.cap').forEach(el => { el.inert = false; });
   document.querySelectorAll('.open-in, .compare header, .wipe, .peel, .portal .words, .community .in').forEach(el => { el.style.opacity = el.style.visibility = ''; });
-  const l = $('.compare .lede'); if (l) l.textContent = 'Raw footage in, cinematic edit out. Drag the line to see what changes.';
   if (window.ScrollTrigger) window.ScrollTrigger.refresh();
 }
 let gl = null;
